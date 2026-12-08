@@ -72,3 +72,4 @@ gc-all:
 # Roll back to the previous generation
 rollback:
     sudo nixos-rebuild switch --rollback
+
