@@ -1,0 +1,21 @@
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nix-core = {
+      url = "github:chusovich/nix-core/v2026.12.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs = { self, nixpkgs, nix-core, ... }: {
+    nixosConfigurations.apollo = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+
+      modules = [
+        nix-core.nixosModules.default
+        nix-core.nixosModules.ai
+        ./configuration.nix
+      ];
+    };
+  };
+}
