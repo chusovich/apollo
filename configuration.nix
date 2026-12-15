@@ -22,12 +22,13 @@
     };
   };
 
-  # Tailscale stays installed but does not enroll until an auth key is configured.
-  # Tailscale SSH (--ssh) applies once enrolled.
-  services.tailscale.authKeyFile = null;
-
-  # Keep the Beszel dashboard and initial account setup off the public network.
-  services.beszel.hub.enable = true;
+  services.tailscale = {
+    # Applied by tailscaled-set on every tailscaled start, including when
+    # the node is already logged in.
+    extraSetFlags = [
+      "--accept-routes=true"
+    ];
+  };
 
   users.users.root.openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB9ZljvmCGittBeQpOVofxmQf4cY/8gi/H3YIHTbBgWe VPS Key" ];
 
