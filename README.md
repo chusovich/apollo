@@ -1,65 +1,99 @@
 # apollo
 
-NixOS configuration for the `apollo` VPS. It runs a self-hosted NetBird server (`netbird.husovich.com`) and is also a NetBird peer.
+NixOS configuration for the `apollo` VPS.
 
 ## Modules
 
-- `configuration.nix`: base system, SSH, Beszel hub, and the `nix-core` modules imported in `flake.nix`
-- `netbird.nix`: NetBird server stack (management, signal, dashboard, coturn) behind nginx with ACME
+- `configuration.nix`: base system, hardened SSH (public keys only), Tailscale, Beszel hub
+- `disko-config.nix`: declarative disk layout (BIOS GRUB boot partition and a single ext4 root)
+- `hardware-configuration.nix`: QEMU guest profile and initrd drivers
 - `networking.nix`: static network configuration for the VPS
 
-## Secrets (host-local files)
+`flake.nix` imports the `nix-core` modules `common`, `docker`, `prometheus-exporters`, `tailscale`, and `ai`. The Beszel agent module is intentionally not imported.
 
-The NetBird modules read secret files directly from the server. Their contents are not stored in this repository or embedded in the Nix store:
+## Optional: Tailscale
 
-| Path | Read by | Contents |
-| --- | --- | --- |
-| `/var/lib/netbird-secrets/mgmt-datastore-key` | `netbird-management` (`DataStoreEncryptionKey`) | Random 32-byte key, base64-encoded, as one plain line |
-| `/var/lib/netbird-secrets/turn-secret` | `netbird-management` (`TURNConfig.Secret`) | Random 32-byte value, base64-encoded, as one plain line |
-| `/var/lib/netbird-secrets/coturn-password` | `coturn` and `netbird-management` (TURN password) | Random 32-byte value, base64-encoded, as one plain line |
-| `/var/lib/netbird-secrets/setup-key` | Peer client, once configured (`login.setupKeyFile`) | NetBird setup key from the dashboard, as one plain line. Add after the server is running. |
-
-### Set up the server
-
-Create the directory on the server with root-only access:
+Tailscale is installed but does not enroll on its own. To enroll Apollo, run the following on the server with a Tailscale auth key:
 
 ```sh
-sudo install -d -o root -g root -m 0700 /var/lib/netbird-secrets
+sudo tailscale up --reset --ssh --advertise-tags=tag:server --auth-key=<key>
 ```
 
-Generate the three random secrets. Each command writes a new random value, so run it once per file:
+Tailscale SSH (`--ssh`) is enabled once the node is enrolled.
+
+## Install (replaces the existing VPS)
+
+This wipes the disk. Before starting:
+
+1. Take a provider snapshot or a restorable backup of the current VPS.
+2. Confirm that console or rescue access works in the provider panel.
+3. Confirm that the SSH key declared in `configuration.nix` matches a private key you hold.
+
+Set the target variables. `$HOST` is the server's public IPv4 address.
 
 ```sh
-sudo sh -c 'umask 077; head -c 32 /dev/urandom | base64 > /var/lib/netbird-secrets/mgmt-datastore-key'
-sudo sh -c 'umask 077; head -c 32 /dev/urandom | base64 > /var/lib/netbird-secrets/turn-secret'
-sudo sh -c 'umask 077; head -c 32 /dev/urandom | base64 > /var/lib/netbird-secrets/coturn-password'
+export HOST=<ipv4>
+export KEY=<path to private key>
 ```
 
-Set ownership and permissions, then verify them:
+### 1. Boot the RAM installer (kexec)
 
 ```sh
-sudo chown root:root /var/lib/netbird-secrets/*
-sudo chmod 0400 /var/lib/netbird-secrets/*
-sudo stat -c '%U:%G %a %n' /var/lib/netbird-secrets /var/lib/netbird-secrets/*
+nix run github:nix-community/nixos-anywhere/1.14.0 -- \
+  --flake .#apollo --build-on local --no-use-machine-substituters \
+  --phases kexec -i "$KEY" --target-host "root@$HOST"
 ```
 
-The directory should be `root:root` mode `700`; each file should be `root:root` mode `400`. Create these files before activating the NixOS configuration.
+This does not format anything. It is the checkpoint for verifying the installer.
 
-Do not regenerate `mgmt-datastore-key` or `turn-secret` after the server has started. Changing them makes existing data unreadable. Keep backups outside the Nix store and repository. Anyone with root access to the server can read these files.
+### 2. Verify the installer before formatting
 
-### Add the peer setup key
-
-After the NetBird server is running, create a setup key in the dashboard and store it as the peer's key:
+Connect with normal host-key checking:
 
 ```sh
-sudo sh -c 'umask 077; printf "%s\n" "<setup key>" > /var/lib/netbird-secrets/setup-key'
-sudo chown root:root /var/lib/netbird-secrets/setup-key
-sudo chmod 0400 /var/lib/netbird-secrets/setup-key
+ssh -i "$KEY" root@$HOST grep VARIANT_ID /etc/os-release
+ssh -i "$KEY" root@$HOST ip -br addr
+ssh -i "$KEY" root@$HOST ip route
+ssh -i "$KEY" root@$HOST cat /etc/resolv.conf
+ssh -i "$KEY" root@$HOST "ls -l /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0 && lsblk -b -d -o NAME,SIZE && swapon --show"
 ```
 
-Replace `<setup key>` with the key from the dashboard. Use `sudoedit` instead if you don't want the key in your shell history.
+Expected results:
 
-## Deploy
+- `VARIANT_ID=installer`
+- IPv4 and IPv6 addresses and routes match `networking.nix`
+- `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` resolves to `/dev/sda`, which is 100 GiB
+- No swap is active on that disk
+
+Stop if anything differs.
+
+### 3. Partition, format, and install
+
+```sh
+nix run github:nix-community/nixos-anywhere/1.14.0 -- \
+  --flake .#apollo --build-on local --no-use-machine-substituters \
+  --phases disko,install -i "$KEY" --target-host "root@$HOST"
+```
+
+Do not run this step if the VPS has rebooted back into the old system.
+
+### 4. Reboot and verify
+
+Reboot the server from the provider console. Then check the new SSH host key on the console and compare it with the fingerprint you record:
+
+```sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Add the verified key to `known_hosts`, then confirm login:
+
+```sh
+ssh root@$HOST
+```
+
+### 5. Deploy from the repo
+
+On Apollo, clone this repo at the intended ref and run:
 
 ```sh
 just dry
