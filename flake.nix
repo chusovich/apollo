@@ -5,15 +5,20 @@
       url = "github:chusovich/nix-core/v2026.12.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, nix-core, ... }: {
+  outputs = { self, nixpkgs, nix-core, disko, ... }: {
     nixosConfigurations.apollo = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
 
       modules = [
         nix-core.nixosModules.default
-        nix-core.nixosModules.ai
+        disko.nixosModules.disko
+        ./disko-config.nix
         ./configuration.nix
       ];
     };
