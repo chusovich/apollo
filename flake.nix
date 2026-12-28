@@ -12,7 +12,7 @@
   };
 
   outputs = { self, nixpkgs, nix-core, disko, ... }: {
-    nixosConfigurations.apollo = nixpkgs.lib.nixosSystem {
+    nixosConfigurations.mercury = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
 
       modules = [
