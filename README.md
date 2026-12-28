@@ -93,7 +93,15 @@ ssh root@$HOST
 
 ### 5. Deploy from the repo
 
-On Apollo, clone this repo at the intended ref and run:
+From a workstation checkout, build locally and deploy to the VPS over Tailscale:
+
+```sh
+just deploy
+```
+
+The target defaults to `root@mercury`. Override it with `just --set vps <user@name> deploy`.
+
+Alternatively, on Apollo, clone this repo at the intended ref and run:
 
 ```sh
 just dry
