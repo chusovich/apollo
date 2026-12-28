@@ -3,6 +3,7 @@
   imports = [
     ./hardware-configuration.nix
     ./networking.nix
+    ./n8n.nix
   ];
 
   # Workaround for https://github.com/NixOS/nix/issues/8502

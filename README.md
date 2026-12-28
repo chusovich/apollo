@@ -8,6 +8,7 @@ NixOS configuration for the `apollo` VPS.
 - `disko-config.nix`: declarative disk layout (BIOS GRUB boot partition and a single ext4 root)
 - `hardware-configuration.nix`: QEMU guest profile and initrd drivers
 - `networking.nix`: static network configuration for the VPS
+- `n8n.nix`: n8n workflow automation, listening on `127.0.0.1:5678` only
 
 `flake.nix` imports the `nix-core` modules `common`, `docker`, `prometheus-exporters`, `tailscale`, and `ai`. The Beszel agent module is intentionally not imported.
 
