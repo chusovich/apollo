@@ -1,9 +1,12 @@
-# justfile for mnemosyne NixOS configuration
+# justfile for apollo NixOS configuration
 # https://github.com/casey/just
 
 # Default host and flake path (override with `just --set host <name>`)
-host := "apollo"
+host := "mercury"
 flake := ".#" + host
+
+# Tailscale name of the VPS (override with `just --set vps <user@name>`)
+vps := "root@mercury"
 
 # Show available recipes
 default:
@@ -16,6 +19,10 @@ build:
 # Rebuild and switch to the new configuration
 switch:
     sudo nixos-rebuild switch --flake {{ flake }}
+
+# Build locally and deploy the config to the VPS over Tailscale
+deploy:
+    nixos-rebuild switch --flake {{ flake }} --target-host {{ vps }}
 
 # Rebuild and test the configuration (does not add a bootloader entry)
 test:

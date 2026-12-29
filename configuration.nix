@@ -11,7 +11,7 @@
   boot.tmp.cleanOnBoot = true;
   zramSwap.enable = true;
   
-  networking.hostName = "apollo";
+  networking.hostName = "mercury";
   networking.domain = "";
 
   services.openssh = {
